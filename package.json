@@ -1,0 +1,1 @@
+{"name":"brandcast","private":true,"workspaces":["apps/*","packages/*"],"scripts":{"test":"npm test -w apps/api","admin:promote":"node --env-file=.env packages/db/promote-admin.js","db:migrate":"npm run migrate -w packages/db","dev:api":"npm run start:dev -w apps/api","dev:web":"npm run dev -w apps/web","dev:worker":"npm run start:worker -w apps/api","local":"bash run-local.sh"}}

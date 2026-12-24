@@ -1,0 +1,636 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrgType {
+  INDIVIDUAL
+  AGENCY
+  CLIENT_WORKSPACE
+}
+
+enum Role {
+  SUPER_ADMIN
+  OWNER
+  ADMIN
+  EDITOR
+  APPROVER
+  VIEWER
+}
+
+enum TokenPurpose {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  passwordHash  String
+  name          String
+  emailVerified Boolean       @default(false)
+  isSuperAdmin  Boolean       @default(false)
+  locale        String        @default("en")
+  deletedAt     DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  memberships   Membership[]
+  sessions      Session[]
+  tokens        OneTimeToken[]
+}
+
+model Organisation {
+  id                String   @id @default(uuid())
+  name              String
+  type              OrgType  @default(INDIVIDUAL)
+  parentId          String?
+  parent            Organisation?  @relation("OrgTree", fields: [parentId], references: [id])
+  children          Organisation[] @relation("OrgTree")
+  brands            BrandProfile[]
+  products          Product[]
+  documents         KnowledgeDocument[]
+  facts             KnowledgeFact[]
+  assets            MediaAsset[]
+  projects          Project[]
+  scripts           Script[]
+  scriptVersions    ScriptVersion[]
+  presenters        PresenterProfile[]
+  jobs              GenerationJob[]
+  renders           RenderJob[]
+  wallet            CreditWallet?
+  ledger            CreditLedger[]
+  reservations      CreditReservation[]
+  payments          PaymentTransaction[]
+  socialConnections SocialConnection[]
+  publishJobs       PublishJob[]
+  currency          String   @default("NGN")
+  createdAt         DateTime @default(now())
+  memberships       Membership[]
+
+  @@index([parentId])
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  userId    String
+  orgId     String
+  role      Role
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org       Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique // SHA-256 of the opaque cookie token
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model OneTimeToken {
+  id        String       @id @default(uuid())
+  userId    String
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  orgId     String?
+  action    String
+  target    String?
+  meta      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([orgId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+enum ProjectStatus {
+  DRAFT
+  BRIEF_READY
+  SCRIPT_APPROVED
+  IN_PRODUCTION
+  COMPLETED
+  ARCHIVED
+}
+
+enum FactStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+enum FactCategory {
+  COMPANY_OVERVIEW
+  PRODUCT
+  AUDIENCE
+  CUSTOMER_PROBLEM
+  BENEFIT
+  INTENDED_USE
+  LIMITATION
+  DIFFERENTIATOR
+  FAQ
+  APPROVED_CLAIM
+  PRICING
+  DISTRIBUTION
+  TONE
+  CALL_TO_ACTION
+}
+
+enum FactEvidence {
+  USER_PROVIDED
+  DOCUMENT
+  WEBSITE
+}
+
+enum DocSource {
+  PASTE
+  URL
+  UPLOAD
+}
+
+model BrandProfile {
+  id            String   @id @default(uuid())
+  orgId         String
+  name          String
+  website       String?
+  tone          String?
+  targetMarkets String[]
+  languages     String[] @default(["en"])
+  logoAssetId   String?
+  deletedAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  org           Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  products      Product[]
+  documents     KnowledgeDocument[]
+  facts         KnowledgeFact[]
+  projects      Project[]
+
+  @@index([orgId, deletedAt])
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  orgId       String
+  brandId     String
+  name        String
+  description String?
+  priceMinor  Int? // integer minor units (kobo, cents)
+  currency    String?
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  org         Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  brand       BrandProfile @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  projects    Project[]
+
+  @@index([orgId, brandId])
+}
+
+model KnowledgeDocument {
+  id        String   @id @default(uuid())
+  orgId     String
+  brandId   String
+  source    DocSource
+  title     String
+  sourceUrl String?
+  assetId   String?
+  text      String   @db.Text
+  createdAt DateTime @default(now())
+  org       Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  brand     BrandProfile @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  facts     KnowledgeFact[]
+
+  @@index([orgId, brandId])
+}
+
+model KnowledgeFact {
+  id          String       @id @default(uuid())
+  orgId       String
+  brandId     String
+  category    FactCategory
+  statement   String       @db.Text
+  status      FactStatus   @default(PROPOSED)
+  evidence    FactEvidence @default(USER_PROVIDED)
+  sourceDocId String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  org         Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  brand       BrandProfile @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  sourceDoc   KnowledgeDocument? @relation(fields: [sourceDocId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, brandId, status])
+}
+
+model MediaAsset {
+  id           String   @id @default(uuid())
+  orgId        String
+  brandId      String?
+  storageKey   String   @unique
+  mime         String
+  sizeBytes    Int
+  originalName String
+  createdBy    String
+  createdAt    DateTime @default(now())
+  org          Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, brandId])
+}
+
+model Project {
+  id             String        @id @default(uuid())
+  orgId          String
+  brandId        String
+  productId      String?
+  name           String
+  objective      String
+  audience       String
+  market         String
+  language       String
+  desiredOutcome String?
+  status         ProjectStatus @default(DRAFT)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  org            Organisation  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  brand          BrandProfile  @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  product        Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  scripts        Script[]
+
+  @@index([orgId, status])
+}
+
+enum ScriptStatus {
+  DRAFT
+  APPROVED
+}
+
+enum VersionSource {
+  AI
+  AI_LINE_REGEN
+  USER_EDIT
+}
+
+model Script {
+  id                String     @id @default(uuid())
+  orgId             String
+  projectId         String
+  status            ScriptStatus @default(DRAFT)
+  config            Json // format, roster, controls, duration, language
+  approvedVersionId String?
+  approvedBy        String?
+  approvedAt        DateTime?
+  createdBy         String
+  createdAt         DateTime   @default(now())
+  org               Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project           Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions          ScriptVersion[]
+
+  @@index([orgId, projectId])
+}
+
+model ScriptVersion {
+  id        String        @id @default(uuid())
+  orgId     String
+  scriptId  String
+  version   Int
+  lines     Json // [{speaker,text,direction?,pauseMs?}]
+  warnings  Json
+  source    VersionSource
+  createdBy String
+  createdAt DateTime      @default(now())
+  org       Organisation  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  script    Script        @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+
+  @@unique([scriptId, version])
+}
+
+enum AuthMethod {
+  BEARER
+  API_KEY_HEADER
+  BASIC
+  NONE
+}
+
+enum Capability {
+  VIDEO
+  SPEECH
+  AVATAR
+  LIPSYNC
+  BACKGROUND
+  EDIT
+}
+
+enum PricingUnit {
+  PER_SECOND
+  PER_VIDEO
+  PER_MINUTE
+  PER_1K_CHARS
+}
+
+enum HealthStatus {
+  UNKNOWN
+  UP
+  DOWN
+}
+
+enum TierKey {
+  ECONOMY
+  STANDARD
+  PREMIUM
+}
+
+model Provider {
+  id                  String       @id @default(uuid())
+  name                String       @unique
+  adapterKey          String       @default("generic-http") // which code adapter drives it
+  baseUrl             String
+  authMethod          AuthMethod   @default(BEARER)
+  authHeaderName      String?
+  encryptedCredential String? // AES-256-GCM blob, never returned by the API
+  credentialLast4     String?
+  enabled             Boolean      @default(false)
+  healthStatus        HealthStatus @default(UNKNOWN)
+  lastHealthAt        DateTime?
+  rateLimitPerMin     Int?
+  notes               String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  models              ProviderModel[]
+}
+
+model ProviderModel {
+  id                String      @id @default(uuid())
+  providerId        String
+  modelKey          String
+  capability        Capability
+  modes             String[] // e.g. TEXT_TO_VIDEO, IMAGE_TO_VIDEO, TTS
+  languages         String[] // documented spoken languages; empty = unknown
+  maxDurationSec    Int
+  aspectRatios      String[]
+  referenceImages   Boolean     @default(false)
+  audio             Boolean     @default(false)
+  lipSync           Boolean     @default(false)
+  pricingUnit       PricingUnit
+  unitCostMicroUsd  Int // 1 USD = 1,000,000. Admin-entered from the provider's own price list.
+  pricingVerifiedAt DateTime? // paid routing ignores models until an admin verifies pricing
+  quality           Int         @default(5) // 1-10, admin judgement
+  avgLatencySec     Int?
+  enabled           Boolean     @default(false)
+  provider          Provider    @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  jobs              GenerationJob[]
+
+  @@unique([providerId, modelKey, capability])
+}
+
+model ProductionTier {
+  key                   TierKey @id
+  minQuality            Int
+  resolution            String  @default("720p")
+  maxCostPerJobMicroUsd Int?
+  description           String?
+}
+
+model PricingConfig {
+  id                   Int      @id @default(1)
+  targetMarginBps      Int      @default(0) // 4000 = 40% gross margin
+  overheadMicroUsd     Int      @default(0)
+  minPriceMicroUsd     Int      @default(0)
+  creditValueMicroUsd  Int      @default(0) // value of ONE credit in micro-USD; must be > 0 before customers can be quoted credits
+  configured           Boolean  @default(false) // estimates for customers are blocked until true
+  updatedAt            DateTime @updatedAt
+}
+
+enum JobState {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model PresenterProfile {
+  id               String   @id @default(uuid())
+  orgId            String
+  name             String
+  avatarAssetId    String?
+  voiceProvider    String?
+  voiceId          String?
+  language         String
+  accent           String?
+  speed            Float    @default(1.0)
+  tone             String?
+  appearance       String?
+  background       String?
+  pronunciations   Json     @default("{}")
+  consentConfirmed Boolean  @default(false) // required before an avatar or voice reference can be saved
+  consentNote      String?
+  deletedAt        DateTime?
+  createdAt        DateTime @default(now())
+  org              Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, deletedAt])
+}
+
+model GenerationJob {
+  id                     String      @id @default(uuid())
+  orgId                  String
+  scriptId               String
+  scriptVersionId        String
+  sceneIndex             Int
+  capability             Capability
+  modelId                String
+  state                  JobState    @default(QUEUED)
+  attempts               Int         @default(0)
+  maxAttempts            Int         @default(3)
+  externalId             String?
+  outputAssetId          String?
+  error                  String?
+  request                Json
+  estimatedPriceMicroUsd Int
+  isMock                 Boolean     @default(false)
+  reservationId          String?
+  estimatedCredits       Int         @default(0)
+  createdBy              String
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+  org                    Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  model                  ProviderModel @relation(fields: [modelId], references: [id])
+
+  @@unique([scriptVersionId, sceneIndex, capability]) // idempotent submission
+  @@index([orgId, scriptId, state])
+}
+
+model RenderJob {
+  id              String      @id @default(uuid())
+  orgId           String
+  scriptId        String
+  scriptVersionId String
+  preset          String
+  quality         String
+  lineStart       Int
+  lineEnd         Int
+  state           JobState    @default(QUEUED)
+  error           String?
+  brandColor      String?
+  logoAssetId     String?
+  videoAssetId    String?
+  captionAssetId  String?
+  thumbAssetId    String?
+  durationSec     Float?
+  createdBy       String
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  org             Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  publishJobs     PublishJob[]
+
+  @@index([orgId, scriptId])
+}
+
+// ---- Credits: written ONLY through CreditsService raw SQL (atomic UPDATE ... WHERE available >= n). After `prisma migrate dev --create-only`,
+// append packages/db/sql/credits_constraints.sql to the generated migration (CHECK constraints + append-only ledger trigger).
+model CreditWallet {
+  orgId     String   @id
+  available Int      @default(0)
+  reserved  Int      @default(0)
+  updatedAt DateTime @updatedAt
+  org       Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+}
+
+model CreditLedger {
+  id              String   @id
+  orgId           String
+  type            String // GRANT PURCHASE ADJUSTMENT RESERVE SETTLE RELEASE REFUND
+  availableDelta  Int
+  reservedDelta   Int
+  availableAfter  Int
+  reservedAfter   Int
+  referenceType   String?
+  referenceId     String?
+  idempotencyKey  String   @unique
+  reason          String?
+  createdBy       String?
+  createdAt       DateTime @default(now())
+  org             Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+
+  @@index([orgId, createdAt])
+}
+
+model CreditReservation {
+  id            String   @id
+  orgId         String
+  amount        Int
+  status        String // HELD SETTLED RELEASED REFUNDED
+  settledAmount Int      @default(0)
+  ref           String   @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  org           Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+
+  @@index([orgId, status])
+}
+
+model CreditPack {
+  id         String   @id @default(uuid())
+  name       String
+  credits    Int
+  priceMinor Int // kobo / cents. The server decides the charge; clients never send amounts.
+  currency   String   @default("NGN")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model PaymentTransaction {
+  id          String    @id @default(uuid())
+  orgId       String
+  userId      String
+  gateway     String
+  reference   String    @unique
+  packId      String
+  amountMinor Int
+  currency    String
+  credits     Int
+  status      String    @default("PENDING") // PENDING SUCCESS FAILED
+  note        String?
+  createdAt   DateTime  @default(now())
+  verifiedAt  DateTime?
+  org         Organisation @relation(fields: [orgId], references: [id], onDelete: Restrict)
+
+  @@index([orgId, createdAt])
+}
+
+model OAuthState {
+  state        String   @id
+  orgId        String
+  userId       String
+  platform     String
+  codeVerifier String // encrypted
+  expiresAt    DateTime
+
+  @@index([expiresAt])
+}
+
+model SocialConnection {
+  id               String   @id @default(uuid())
+  orgId            String
+  platform         String
+  accountId        String
+  accountName      String
+  encryptedAccess  String? // AES-256-GCM; cleared on disconnect
+  encryptedRefresh String?
+  expiresAt        DateTime?
+  scopes           String?
+  status           String   @default("ACTIVE") // ACTIVE REVOKED ERROR
+  createdBy        String
+  createdAt        DateTime @default(now())
+  org              Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  jobs             PublishJob[]
+
+  @@unique([orgId, platform, accountId])
+}
+
+model PublishJob {
+  id           String   @id @default(uuid())
+  orgId        String
+  renderJobId  String
+  connectionId String?
+  platform     String
+  mode         String // DIRECT MANUAL
+  state        String // SCHEDULED PUBLISHING PUBLISHED FAILED CANCELLED READY_MANUAL
+  title        String
+  description  String // final text including hashtags and the AI-disclosure line
+  hashtags     String[]
+  privacy      String   @default("private")
+  scheduledAt  DateTime?
+  attempts     Int      @default(0)
+  externalId   String?
+  externalUrl  String?
+  error        String?
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  org          Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  render       RenderJob    @relation(fields: [renderJobId], references: [id])
+  connection   SocialConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, state, scheduledAt])
+}

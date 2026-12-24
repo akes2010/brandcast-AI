@@ -1,0 +1,11 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+:root { --bg:250 250 252; --surface:255 255 255; --fg:17 24 39; --muted:100 116 139; --brand:79 70 229; --line:226 232 240; }
+.dark { --bg:10 12 20; --surface:20 24 36; --fg:236 240 247; --muted:148 163 184; --brand:129 140 248; --line:42 49 68; }
+body { @apply bg-bg text-fg antialiased; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.btn { @apply inline-flex items-center justify-center rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-white min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50; }
+.input { @apply w-full rounded-lg border border-line bg-surface px-3 py-3 text-base min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand; }
+.card { @apply rounded-xl border border-line bg-surface p-4; }
+@keyframes bc-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.bc-float { animation: bc-float 6s ease-in-out infinite; }
+.bc-float-delay { animation-delay: 1.5s; }
+@media (prefers-reduced-motion: reduce) { .bc-float, .bc-float-delay { animation: none; } }

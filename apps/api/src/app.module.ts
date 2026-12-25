@@ -11,7 +11,8 @@ import { BrandsService } from './brands/brands.service';
 import { STORAGE, LocalStorage } from './storage/storage';
 import { ScriptsController } from './scripts/scripts.controller';
 import { ScriptsService } from './scripts/scripts.service';
-import { LLM, AnthropicLlm } from './llm/llm';
+import { LLM, LlmService } from './llm/llm';
+import { AiService } from './llm/ai.service';
 import { AdminController } from './admin/admin.controller';
 import { SuperAdminGuard } from './admin/admin.guard';
 import { ProvidersService } from './providers/providers.service';
@@ -38,6 +39,6 @@ import { HealthController } from './health/health.controller';
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }])],
   controllers: [AuthController, HealthController, OrgController, BrandsController, ScriptsController, AdminController, EstimateController, ProductionController, RenderController, BillingController, WebhookController, SocialController],
-  providers: [SocialAdapters, SocialService, { provide: CREDIT_STORE, useFactory: () => new PrismaStore(prisma) }, CreditsService, SettlementService, PaymentsService, { provide: GATEWAY, useFactory: () => (process.env.PAYSTACK_SECRET_KEY ? new PaystackGateway(process.env.PAYSTACK_SECRET_KEY) : null) }, RenderService, AdapterRegistry, JobRunner, JobsService, PresentersService, { provide: QUEUE, inject: [JobRunner], useFactory: (r: JobRunner) => (process.env.QUEUE_DRIVER === 'bullmq' && process.env.REDIS_URL ? new BullMqQueue(process.env.REDIS_URL) : new InProcessQueue(r)) }, ProvidersService, EstimateService, SuperAdminGuard, { provide: LLM, useClass: AnthropicLlm }, ScriptsService, { provide: STORAGE, useFactory: () => new LocalStorage() }, BrandsService, { provide: MAILER, useFactory: makeMailer }, AuthService, AuthGuard, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [SocialAdapters, SocialService, { provide: CREDIT_STORE, useFactory: () => new PrismaStore(prisma) }, CreditsService, SettlementService, PaymentsService, { provide: GATEWAY, useFactory: () => (process.env.PAYSTACK_SECRET_KEY ? new PaystackGateway(process.env.PAYSTACK_SECRET_KEY) : null) }, RenderService, AdapterRegistry, JobRunner, JobsService, PresentersService, { provide: QUEUE, inject: [JobRunner], useFactory: (r: JobRunner) => (process.env.QUEUE_DRIVER === 'bullmq' && process.env.REDIS_URL ? new BullMqQueue(process.env.REDIS_URL) : new InProcessQueue(r)) }, ProvidersService, EstimateService, SuperAdminGuard, LlmService, AiService, { provide: LLM, useExisting: LlmService }, ScriptsService, { provide: STORAGE, useFactory: () => new LocalStorage() }, BrandsService, { provide: MAILER, useFactory: makeMailer }, AuthService, AuthGuard, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

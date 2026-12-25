@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { z } from 'zod';
 import { prisma } from '../prisma';
-import { encryptSecret } from '../common/security';
+import { encryptSecret, decryptSecret } from '../common/security';
+import { GenericHttpAdapter } from './http.adapter';
 import { resolveSafe, UnsafeUrlError } from '../common/ssrf';
 
 const keyB64 = () => { const k = process.env.SECRETS_ENCRYPTION_KEY; if (!k) throw new BadRequestException('SECRETS_ENCRYPTION_KEY is not configured on the server'); return k; };
@@ -31,7 +32,10 @@ export class ProvidersService {
     const d = providerBase.parse(input); await this.checkUrl(d.baseUrl, d.adapterKey);
     if (await prisma.provider.findUnique({ where: { name: d.name } })) throw new ConflictException('A provider with that name exists');
     const { credential, enabled, ...rest } = d;
-    const p = await prisma.provider.create({ data: { ...rest, enabled: false, ...(credential ? { encryptedCredential: encryptSecret(credential, keyB64()), credentialLast4: credential.slice(-4) } : {}) } });
+    let p: any;
+    try {
+      p = await prisma.provider.create({ data: { ...rest, enabled: enabled ?? false, ...(credential ? { encryptedCredential: encryptSecret(credential, keyB64()), credentialLast4: credential.slice(-4) } : {}) } });
+    } catch (e: any) { if (e?.code === 'P2002') throw new ConflictException('A provider with that name exists'); throw e; }
     await this.audit(actor, 'provider.create', p.id, { name: p.name }); return publicProvider(p);
   }
   async update(actor: string, id: string, input: unknown) {
@@ -42,11 +46,19 @@ export class ProvidersService {
     await this.audit(actor, 'provider.update', id, { fields: Object.keys(d).map(k => (k === 'credential' ? 'credential(replaced)' : k)) }); return publicProvider(p);
   }
   async clearCredential(actor: string, id: string) { await prisma.provider.update({ where: { id }, data: { encryptedCredential: null, credentialLast4: null, enabled: false } }); await this.audit(actor, 'provider.credential_delete', id); }
-  async remove(actor: string, id: string) { await prisma.provider.delete({ where: { id } }); await this.audit(actor, 'provider.delete', id); }
+  async remove(actor: string, id: string) {
+    if (!(await prisma.provider.findUnique({ where: { id } }))) throw new NotFoundException();
+    try { await prisma.provider.delete({ where: { id } }); }
+    catch (e: any) { if (e?.code === 'P2003') throw new ConflictException('This provider has models used by generation jobs. Disable it instead of deleting.'); throw e; }
+    await this.audit(actor, 'provider.delete', id);
+  }
 
   async addModel(actor: string, providerId: string, input: unknown) {
     if (!(await prisma.provider.findUnique({ where: { id: providerId } }))) throw new NotFoundException('Provider not found');
-    const m = await prisma.providerModel.create({ data: { ...modelSchema.parse(input), providerId } }); await this.audit(actor, 'model.create', m.id, { modelKey: m.modelKey }); return m;
+    let m: any;
+    try { m = await prisma.providerModel.create({ data: { ...modelSchema.parse(input), providerId } }); }
+    catch (e: any) { if (e?.code === 'P2002') throw new ConflictException('That model and capability already exist for this provider'); throw e; }
+    await this.audit(actor, 'model.create', m.id, { modelKey: m.modelKey }); return m;
   }
   async updateModel(actor: string, id: string, input: unknown) {
     const d = modelSchema.partial().parse(input); const cur = await prisma.providerModel.findUnique({ where: { id } }); if (!cur) throw new NotFoundException();
@@ -56,15 +68,25 @@ export class ProvidersService {
   }
   /** Admin attests they checked the figure against the provider's own price list. */
   async verifyPricing(actor: string, id: string) { const m = await prisma.providerModel.update({ where: { id }, data: { pricingVerifiedAt: new Date() } }); await this.audit(actor, 'model.pricing_verified', id, { unit: m.pricingUnit, microUsd: m.unitCostMicroUsd }); return m; }
-  async removeModel(actor: string, id: string) { await prisma.providerModel.delete({ where: { id } }); await this.audit(actor, 'model.delete', id); }
+  async removeModel(actor: string, id: string) {
+    if (!(await prisma.providerModel.findUnique({ where: { id } }))) throw new NotFoundException();
+    try { await prisma.providerModel.delete({ where: { id } }); }
+    catch (e: any) { if (e?.code === 'P2003') throw new ConflictException('This model has generation jobs. Disable it instead of deleting.'); throw e; }
+    await this.audit(actor, 'model.delete', id);
+  }
 
   /** Reachability only: proves the host answers, NOT that credentials, models or capabilities work. */
   async healthCheck(actor: string, id: string) {
     const p = await prisma.provider.findUnique({ where: { id } }); if (!p) throw new NotFoundException();
     let status: 'UP' | 'DOWN' = 'DOWN';
     if (p.adapterKey === 'mock') { await prisma.provider.update({ where: { id }, data: { healthStatus: 'UP', lastHealthAt: new Date() } }); return { status: 'UP' as const, note: 'Mock provider (demo only).' }; }
-    try { await this.validateUrl(p.baseUrl); const r = await fetch(p.baseUrl, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(6000) }); status = r.status < 500 ? 'UP' : 'DOWN'; } catch { status = 'DOWN'; }
+    try {
+      await this.validateUrl(p.baseUrl);
+      const credential = p.encryptedCredential ? decryptSecret(p.encryptedCredential, keyB64()) : null;
+      const res = await new GenericHttpAdapter().health({ baseUrl: p.baseUrl, authMethod: p.authMethod as any, authHeaderName: p.authHeaderName, credential });
+      status = res.ok ? 'UP' : 'DOWN';
+    } catch { status = 'DOWN'; }
     await prisma.provider.update({ where: { id }, data: { healthStatus: status, lastHealthAt: new Date() } }); await this.audit(actor, 'provider.health_check', id, { status });
-    return { status, note: 'Reachability only. Run a test job (Phase 5) to prove the integration.' };
+    return { status, note: 'Calls GET /health with the saved credential. Run a real job to prove the model and capability.' };
   }
 }

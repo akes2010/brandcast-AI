@@ -58,7 +58,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   }
 
   const initials = (me?.name ?? '?').split(/\s+/).map(s => s[0]).slice(0, 2).join('').toUpperCase();
-  const nav = me?.isSuperAdmin ? [...NAV, { label: 'AI providers', href: '/admin/providers', icon: 'shield' as IconName }] : NAV;
+  const nav = me?.isSuperAdmin ? [...NAV, { label: 'AI setup', href: '/admin/ai', icon: 'sparkles' as IconName }, { label: 'AI providers', href: '/admin/providers', icon: 'shield' as IconName }] : NAV;
   const active = (href: string) => (href === '/dashboard' ? pathname === '/dashboard' : pathname === href || pathname.startsWith(href + '/'));
 
   const sidebar = (
@@ -119,7 +119,10 @@ export default function Shell({ children }: { children: ReactNode }) {
               {menu && (
                 <div className="bc-pop absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-xl">
                   {me.isSuperAdmin && (
-                    <Link href="/admin/providers" className="nav-link !py-2" onClick={() => setMenu(false)}><Icon name="shield" className="h-4 w-4" /> AI providers</Link>
+                    <>
+                      <Link href="/admin/ai" className="nav-link !py-2" onClick={() => setMenu(false)}><Icon name="sparkles" className="h-4 w-4" /> AI setup</Link>
+                      <Link href="/admin/providers" className="nav-link !py-2" onClick={() => setMenu(false)}><Icon name="shield" className="h-4 w-4" /> AI providers</Link>
+                    </>
                   )}
                   <button type="button" onClick={logout} className="nav-link w-full !py-2 text-left"><Icon name="logout" className="h-4 w-4" /> Sign out</button>
                 </div>

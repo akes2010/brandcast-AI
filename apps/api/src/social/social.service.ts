@@ -60,7 +60,7 @@ export class SocialService implements OnModuleInit {
     let t: Tokens = { accessToken: decryptSecret(c.encryptedAccess, key()), refreshToken: c.encryptedRefresh ? decryptSecret(c.encryptedRefresh, key()) : undefined, expiresAt: c.expiresAt ?? undefined };
     if (t.expiresAt && t.expiresAt.getTime() - Date.now() < 60_000) {
       if (!t.refreshToken) { await prisma.socialConnection.update({ where: { id: c.id }, data: { status: 'REVOKED' } }); throw new SocialError('AUTH', 'Sign-in expired. Reconnect the account.', false); }
-      try { t = await this.adapter(c.platform).refresh(t.refreshToken); await prisma.socialConnection.update({ where: { id: c.id }, data: { encryptedAccess: encryptSecret(t.accessToken, key()), expiresAt: t.expiresAt ?? null } }); }
+      try { t = await this.adapter(c.platform).refresh(t.refreshToken); await prisma.socialConnection.update({ where: { id: c.id }, data: { encryptedAccess: encryptSecret(t.accessToken, key()), ...(t.refreshToken ? { encryptedRefresh: encryptSecret(t.refreshToken, key()) } : {}), expiresAt: t.expiresAt ?? null } }); }
       catch (e) { if (e instanceof SocialError && e.code === 'AUTH') await prisma.socialConnection.update({ where: { id: c.id }, data: { status: 'REVOKED' } }); throw e; }
     }
     return t;

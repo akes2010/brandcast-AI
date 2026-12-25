@@ -6,6 +6,7 @@ import { ProvidersService } from '../providers/providers.service';
 import { EstimateService } from '../routing/estimate.service';
 import { prisma } from '../prisma';
 import { CreditsService, InsufficientCredits } from '../credits/credits.service';
+import { AiService } from '../llm/ai.service';
 
 const tierSchema = z.object({ minQuality: z.number().int().min(1).max(10), resolution: z.string().max(20).default('720p'), maxCostPerJobMicroUsd: z.number().int().min(0).nullable().optional(), description: z.string().max(300).optional() });
 const packSchema = z.object({ name: z.string().trim().min(1).max(80), credits: z.number().int().min(1).max(10_000_000), priceMinor: z.number().int().min(1).max(10_000_000_000), currency: z.string().length(3).toUpperCase().default('NGN'), active: z.boolean().default(true) });
@@ -14,7 +15,11 @@ const pricingSchema = z.object({ creditValueMicroUsd: z.number().int().min(1), t
 
 @Controller('v1/admin') @UseGuards(AuthGuard, SuperAdminGuard)
 export class AdminController {
-  constructor(private p: ProvidersService, private e: EstimateService, private c: CreditsService) {}
+  constructor(private p: ProvidersService, private e: EstimateService, private c: CreditsService, private ai: AiService) {}
+  @Get('ai') aiInfo() { return this.ai.info(); }
+  @Put('ai') aiSave(@Req() r: any, @Body() b: unknown) { return this.ai.save(r.user.id, b); }
+  @Delete('ai/key') @HttpCode(204) aiClear(@Req() r: any) { return this.ai.clearKey(r.user.id); }
+  @Post('ai/test') @HttpCode(200) aiTest(@Req() r: any) { return this.ai.test(r.user.id); }
   @Get('providers') list() { return this.p.list(); }
   @Post('providers') create(@Req() r: any, @Body() b: unknown) { return this.p.create(r.user.id, b); }
   @Patch('providers/:id') update(@Req() r: any, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.p.update(r.user.id, id, b); }

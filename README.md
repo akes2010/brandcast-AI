@@ -27,6 +27,13 @@ Manual steps: `cp .env.example .env`, fill values, `docker compose up -d`,
 then `npm run dev:api` and `npm run dev:web` in two terminals. `npm test` runs
 the API tests.
 
+## AI writer setup
+The script writer and fact extractor work with any AI vendor. Add one key:
+- In the admin page **AI setup** (`/admin/ai`). The key is stored encrypted and can be tested with one click.
+- Or in `.env`: `LLM_API_KEY` (vendor detected from the key prefix) or a vendor key such as `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`. Set `LLM_MODEL`, `LLM_BASE_URL`, or `LLM_PROVIDER` to override the default model or endpoint.
+
+A key saved in **AI setup** takes priority over `.env`. Supported formats: OpenAI and OpenAI-compatible gateways (Groq, OpenRouter, Ollama), Anthropic Messages API, and Google Gemini.
+
 ## Provider integration
 Admin adds a provider, credential and models under `/admin/providers`. The
 built-in `generic-http` adapter runs jobs against any provider or gateway that

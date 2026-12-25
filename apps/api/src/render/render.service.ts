@@ -69,7 +69,8 @@ export class RenderService implements OnApplicationBootstrap {
       if (info.vcodec !== 'h264' || !info.hasAudio || Math.abs(info.duration - totalSec) > 1) throw new RenderError('Output failed validation');
       await run('ffmpeg', thumbArgs('out.mp4', 'thumb.jpg', Math.min(1, totalSec / 2)), { cwd: dir, timeoutMs: 30_000 });
       const put = async (file: string, mime: string, name: string) => { const data = await fs.readFile(path.join(dir, file)); const key = `${job.orgId}/renders/${job.id}-${file}`; await this.storage.put(key, data);
-        return (await prisma.mediaAsset.create({ data: { orgId: job.orgId, storageKey: key, mime, sizeBytes: data.length, originalName: name, createdBy: job.createdBy } })).id; };
+        try { return (await prisma.mediaAsset.create({ data: { orgId: job.orgId, storageKey: key, mime, sizeBytes: data.length, originalName: name, createdBy: job.createdBy } })).id; }
+        catch (e: any) { if (e?.code !== 'P2002') throw e; const a = await prisma.mediaAsset.findFirst({ where: { orgId: job.orgId, storageKey: key } }); if (!a) throw e; return a.id; } };
       const [videoAssetId, captionAssetId, thumbAssetId] = [await put('out.mp4', 'video/mp4', `clip-${job.id.slice(0, 8)}.mp4`), await put('captions.srt', 'text/plain', `clip-${job.id.slice(0, 8)}.srt`), await put('thumb.jpg', 'image/jpeg', `clip-${job.id.slice(0, 8)}.jpg`)];
       await prisma.renderJob.update({ where: { id: jobId }, data: { state: 'SUCCEEDED', videoAssetId, captionAssetId, thumbAssetId, durationSec: info.duration } });
     } catch (e: any) { await prisma.renderJob.update({ where: { id: jobId }, data: { state: 'FAILED', error: String(e?.message ?? e).slice(0, 300) } }); }

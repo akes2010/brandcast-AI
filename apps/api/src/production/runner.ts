@@ -17,6 +17,15 @@ export class JobRunner {
     if (shouldRetry(attempts, max, e.retryable)) { await prisma.generationJob.updateMany({ where: { id: jobId, state: 'RUNNING' }, data: { state: 'QUEUED', error: e.message, externalId: null } }); return 'retry'; }
     await prisma.generationJob.updateMany({ where: { id: jobId, state: 'RUNNING' }, data: { state: 'FAILED', error: e.message } }); return 'done';
   }
+  private normalise(e: any): NormalisedError {
+    const message = String(e?.message ?? e).slice(0, 300);
+    const status = typeof e?.status === 'number' ? e.status : 0;
+    if (status === 401 || status === 403) return { code: 'AUTH', message, retryable: false };
+    if (status === 429) return { code: 'RATE_LIMIT', message, retryable: true };
+    if (status === 413 || (status >= 400 && status < 500)) return { code: 'INVALID_INPUT', message, retryable: false };
+    if (status === 0 || status >= 500) return { code: 'PROVIDER_DOWN', message, retryable: true };
+    return { code: 'UNKNOWN', message, retryable: true };
+  }
   private connection(p: any): ProviderConnection {
     let credential: string | null = null;
     if (p.encryptedCredential) {
@@ -48,8 +57,10 @@ export class JobRunner {
         if (cur?.state === 'CANCELLED') { await adapter.cancel(ext, conn).catch(() => {}); return 'done'; }
         const st = await adapter.status(ext, conn);
         if (st.state === 'SUCCEEDED') {
-          const out = await adapter.fetchOutput(ext, conn); const key = `${job.orgId}/jobs/${job.id}.${out.ext}`; await this.storage.put(key, out.data).catch(() => {}); // re-run after crash: key may exist
-          const asset = await prisma.mediaAsset.create({ data: { orgId: job.orgId, storageKey: key, mime: out.mime, sizeBytes: out.data.length, originalName: `scene-${job.sceneIndex}-${job.capability.toLowerCase()}.${out.ext}`, createdBy: job.createdBy } });
+          const out = await adapter.fetchOutput(ext, conn); const key = `${job.orgId}/jobs/${job.id}.${out.ext}`; await this.storage.put(key, out.data); // overwrite is safe after a crash
+          let asset: any;
+          try { asset = await prisma.mediaAsset.create({ data: { orgId: job.orgId, storageKey: key, mime: out.mime, sizeBytes: out.data.length, originalName: `scene-${job.sceneIndex}-${job.capability.toLowerCase()}.${out.ext}`, createdBy: job.createdBy } }); }
+          catch (e: any) { if (e?.code !== 'P2002') throw e; asset = await prisma.mediaAsset.findFirst({ where: { orgId: job.orgId, storageKey: key } }); if (!asset) throw e; }
           await prisma.generationJob.updateMany({ where: { id: jobId, state: 'RUNNING' }, data: { state: 'SUCCEEDED', outputAssetId: asset.id, error: null } }); return 'done';
         }
         if (st.state === 'FAILED') return this.failOrRetry(jobId, attempts, job.maxAttempts, st.error ?? { code: 'UNKNOWN', message: 'Provider reported failure', retryable: false });
@@ -57,6 +68,6 @@ export class JobRunner {
         await this.sleep(this.pollIntervalMs);
       }
       return this.failOrRetry(jobId, attempts, job.maxAttempts, { code: 'PROVIDER_DOWN', message: 'Timed out waiting for the provider', retryable: true });
-    } catch (e: any) { return this.failOrRetry(jobId, attempts, job.maxAttempts, { code: 'UNKNOWN', message: String(e?.message ?? e).slice(0, 300), retryable: true }); }
+    } catch (e: any) { return this.failOrRetry(jobId, attempts, job.maxAttempts, this.normalise(e)); }
   }
 }

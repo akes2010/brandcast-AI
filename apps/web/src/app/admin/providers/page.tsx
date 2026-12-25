@@ -177,14 +177,14 @@ export default function AdminProviders() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-semibold">{r.name}</h2>
                     <span className={`badge ${r.enabled ? 'badge-ok' : 'badge-muted'}`}>{r.enabled ? 'enabled' : 'disabled'}</span>
-                    <span className={`badge ${r.healthStatus === 'HEALTHY' ? 'badge-ok' : r.healthStatus === 'ERROR' ? 'badge-danger' : 'badge-muted'}`}>health: {r.healthStatus.toLowerCase()}</span>
+                    <span className={`badge ${r.healthStatus === 'UP' ? 'badge-ok' : r.healthStatus === 'DOWN' ? 'badge-danger' : 'badge-muted'}`}>health: {r.healthStatus.toLowerCase()}</span>
                   </div>
                   <p className="mt-1 truncate text-sm text-muted">{r.baseUrl}</p>
                   <p className="mt-0.5 text-xs text-muted">Key: {r.credential ?? 'none'}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-secondary btn-sm" disabled={busy} onClick={() => act(() => post(`/v1/admin/providers/${r.id}/health-check`, {}), 'Reachability checked.')}>
-                    <Icon name="refresh" className="h-3.5 w-3.5" /> Check reachability
+                    <Icon name="refresh" className="h-3.5 w-3.5" /> Check connection
                   </button>
                   <button className="btn-secondary btn-sm" disabled={busy} onClick={() => act(() => post(`/v1/admin/providers/${r.id}`, { enabled: !r.enabled }, 'PATCH'), r.enabled ? 'Provider disabled.' : 'Provider enabled.')}>
                     {r.enabled ? 'Disable' : 'Enable'}

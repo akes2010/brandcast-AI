@@ -410,6 +410,26 @@ model ProductionTier {
   description           String?
 }
 
+enum LlmProvider {
+  OPENAI
+  ANTHROPIC
+  GEMINI
+  OPENAI_COMPATIBLE
+}
+
+// Single-row setup for the AI writer. When enabled with a stored key, this row overrides the .env AI settings.
+model AiSetting {
+  id              Int         @id @default(1)
+  provider        LlmProvider @default(OPENAI)
+  baseUrl         String?
+  model           String?
+  encryptedApiKey String?
+  keyLast4        String?
+  enabled         Boolean     @default(true)
+  updatedBy       String?
+  updatedAt       DateTime    @updatedAt
+}
+
 model PricingConfig {
   id                   Int      @id @default(1)
   targetMarginBps      Int      @default(0) // 4000 = 40% gross margin

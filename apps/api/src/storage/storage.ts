@@ -11,7 +11,7 @@ export class LocalStorage implements Storage {
     if (!full.startsWith(this.root + path.sep)) throw new Error('Invalid storage key');
     return full;
   }
-  async put(key: string, data: Buffer) { const f = this.resolve(key); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, data, { flag: 'wx' }); }
+  async put(key: string, data: Buffer) { const f = this.resolve(key); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, data); }
   get(key: string) { return fs.readFile(this.resolve(key)); }
   delete(key: string) { return fs.rm(this.resolve(key), { force: true }); }
 }

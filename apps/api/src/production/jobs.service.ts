@@ -65,12 +65,14 @@ export class JobsService implements OnApplicationBootstrap {
     if (p.totalPriceMicroUsd !== body.acceptedPriceMicroUsd) throw new ConflictException({ message: 'The price changed since your estimate. Review and confirm again.', totalPriceMicroUsd: p.totalPriceMicroUsd });
     const existing = await prisma.generationJob.findMany({ where: { scriptVersionId: p.versionId, OR: p.items.map(it => ({ sceneIndex: it.scene.index, capability: it.capability })) }, select: { sceneIndex: true, capability: true } });
     const done = new Set(existing.map((j: any) => `${j.sceneIndex}:${j.capability}`));
-    if (p.items.every(it => done.has(`${it.scene.index}:${it.capability}`))) return { started: 0, totalPriceMicroUsd: p.totalPriceMicroUsd, creditsHeld: 0 };
-    let res; try { res = await this.credits.reserve(orgId, p.totalCredits, `submit:${p.versionId}:${body.tier}:${body.aspectRatio}`, userId); }
-    catch (e) { if (e instanceof InsufficientCredits) throw new HttpException({ message: 'Not enough credits. Nothing was started.', needed: p.totalCredits }, 402); throw e; }
+    const missing = p.items.filter(it => !done.has(`${it.scene.index}:${it.capability}`));
+    if (!missing.length) return { started: 0, totalPriceMicroUsd: p.totalPriceMicroUsd, creditsHeld: 0 };
+    const missingCredits = missing.reduce((n, it) => n + it.credits, 0);
+    let res; try { res = await this.credits.reserve(orgId, missingCredits, `submit:${p.versionId}:${body.tier}:${body.aspectRatio}`, userId); }
+    catch (e) { if (e instanceof InsufficientCredits) throw new HttpException({ message: 'Not enough credits. Nothing was started.', needed: missingCredits }, 402); throw e; }
     const created: string[] = [];
     try {
-    for (const it of p.items) {
+    for (const it of missing) {
       const where = { scriptVersionId: p.versionId, sceneIndex: it.scene.index, capability: it.capability };
       if (await prisma.generationJob.findFirst({ where })) continue;   // idempotent: repeated submit does not duplicate work
       const model = await prisma.providerModel.findUnique({ where: { id: it.chosen.modelId }, include: { provider: true } });
@@ -81,7 +83,7 @@ export class JobsService implements OnApplicationBootstrap {
     } catch (e) { await this.credits.release(res.id).catch(() => {}); throw e; }
     if (!created.length && !res.duplicate) await this.credits.release(res.id);
     for (const id of created) await this.queue.enqueue(id);
-    return { started: created.length, totalPriceMicroUsd: p.totalPriceMicroUsd, creditsHeld: res.duplicate ? 0 : p.totalCredits };
+    return { started: created.length, totalPriceMicroUsd: p.totalPriceMicroUsd, creditsHeld: res.duplicate ? 0 : missingCredits };
   }
   list(orgId: string, scriptId: string) {
     return prisma.generationJob.findMany({ where: { orgId, scriptId }, orderBy: [{ sceneIndex: 'asc' }, { capability: 'asc' }], select: { id: true, sceneIndex: true, capability: true, state: true, attempts: true, error: true, isMock: true, outputAssetId: true, estimatedPriceMicroUsd: true } });

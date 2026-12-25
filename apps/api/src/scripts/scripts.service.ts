@@ -14,7 +14,14 @@ export class ScriptsService {
 
   private async ask(p: { system: string; user: string; maxTokens: number }) {
     try { return await this.llm.complete(p); }
-    catch (e: any) { if (e.message === 'LLM_NOT_CONFIGURED') throw new ServiceUnavailableException('AI writing is not configured yet. Ask your administrator to add the language-model key.'); throw new ServiceUnavailableException('The AI writer is temporarily unavailable. Please retry.'); }
+    catch (e: any) {
+      const code = String(e?.message ?? '');
+      if (code === 'LLM_NOT_CONFIGURED') throw new ServiceUnavailableException('AI writing is not configured yet. Ask an administrator to add an AI key in AI setup.');
+      if (code === 'LLM_AUTH') throw new ServiceUnavailableException('The AI key was rejected by the provider. Ask an administrator to check it in AI setup.');
+      if (code === 'LLM_MODEL_NOT_FOUND') throw new ServiceUnavailableException('The configured AI model was not found. Ask an administrator to check the model name in AI setup.');
+      if (code === 'LLM_RATE_LIMIT') throw new ServiceUnavailableException('The AI provider is rate limiting. Please retry in a moment.');
+      throw new ServiceUnavailableException('The AI writer is temporarily unavailable. Please retry.');
+    }
   }
   private async approvedFacts(orgId: string, brandId: string) {
     const all = await prisma.knowledgeFact.findMany({ where: { orgId, brandId } });

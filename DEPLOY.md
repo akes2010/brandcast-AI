@@ -51,7 +51,12 @@ Do not change `SECRETS_ENCRYPTION_KEY` after you add provider or social
 credentials. Saved secrets cannot be read with a different key.
 
 Optional values: `PAYSTACK_SECRET_KEY`, `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `SOCIAL_REDIRECT_URI`, `LLM_API_KEY`, `LLM_MODEL`.
+`GOOGLE_CLIENT_SECRET`, `SOCIAL_REDIRECT_URI`. For the AI writer, add any one
+key: `LLM_API_KEY` (vendor detected from the key prefix), or a vendor key
+(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`,
+`OPENROUTER_API_KEY`). Optional overrides: `LLM_MODEL`, `LLM_BASE_URL`,
+`LLM_PROVIDER`. You can also save and test the key in the admin page
+**AI setup** after deploy.
 The Google redirect URI is `APP_URL/dashboard/social` by default.
 
 The production compose file sets the internal `DATABASE_URL` and `REDIS_URL`

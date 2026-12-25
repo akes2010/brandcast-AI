@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Logo from './Logo';
 import ThemeToggle from './ThemeToggle';
+import SkinPicker from './SkinPicker';
 import { Icon, type IconName } from './icons';
 
 const POINTS: [IconName, string, string][] = [
@@ -20,6 +21,7 @@ export default function AuthShell({ title, subtitle, children }: { title: string
           <Logo />
           <div className="flex items-center gap-1.5">
             <a href="/" className="btn-ghost hidden sm:inline-flex">Home</a>
+            <SkinPicker />
             <ThemeToggle />
           </div>
         </header>

@@ -1,1 +1,1 @@
-export const THEME_SCRIPT = `try{var t=localStorage.getItem('bc_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
+export const THEME_SCRIPT = `try{var t=localStorage.getItem('bc_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark');var s=localStorage.getItem('bc_skin');if(s&&s!=='aurora'&&/^[a-z]+$/.test(s))document.documentElement.dataset.skin=s}catch(e){}`;
